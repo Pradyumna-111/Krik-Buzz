@@ -45,7 +45,7 @@ Created automatically on first boot (see `server/src/seed.js`):
 | 1   | Auth (signup/login, JWT, roles) | done |
 | 1   | Health endpoint                 | done |
 | 1   | Matches list + demo match seed  | done |
-| 2   | Ball simulator + WS hub         | pending |
+| 2   | Ball simulator + WS hub + replay| done |
 | 3   | Predictions + chat              | pending |
 | 4   | AI commentary + Ask + mod       | pending |
 | 5   | Tests, deploy, polish           | pending |
