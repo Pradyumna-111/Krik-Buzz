@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { Match, Ball } from '../models.js';
 import { scoreboardFrom } from '../scoreboard.js';
+import { requireAuth, requireRole } from '../auth.js';
+import { startSimulator, stopSimulator, isRunning } from '../simulator.js';
+import { router as predictionsRouter, leaderboard } from './predictions.js';
+import { router as chatRouter } from './chat.js';
 
 export const router = Router();
 
@@ -28,3 +32,18 @@ router.get('/:id/balls', async (req, res, next) => {
     res.json({ balls });
   } catch (e) { next(e); }
 });
+
+router.get('/:id/leaderboard', leaderboard);
+
+router.post('/:id/simulate', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const action = req.body?.action ?? 'start';
+    if (action === 'start') startSimulator(req.params.id);
+    else if (action === 'stop') stopSimulator(req.params.id);
+    else return next({ status: 400, message: 'bad_action' });
+    res.json({ running: isRunning(req.params.id) });
+  } catch (e) { next(e); }
+});
+
+router.use('/:id/predictions', predictionsRouter);
+router.use('/:id/chat', chatRouter);

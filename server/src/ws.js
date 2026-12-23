@@ -18,36 +18,38 @@ export function attachWs(httpServer) {
     const since = Number(u.searchParams.get('since') ?? 0);
     if (!matchId) { ws.close(1008, 'matchId_required'); return; }
 
-    // Buffer live messages that arrive while we're still replaying, so clients
-    // always see a strictly increasing seq.
+    // Buffer messages during replay so ball seqs stay strictly increasing.
+    // Non-ball messages (chat, over_end) are passed through live-only — they have
+    // no seq semantics, so we don't replay them on reconnect.
     let replaying = true;
-    const buffer = [];
-    let lastSent = since;
+    const ballBuffer = [];
+    let lastBallSeq = since;
+
+    const send = (msg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
 
     const unsub = subscribe(matchId, (msg) => {
-      if (replaying) buffer.push(msg);
-      else if (msg.seq > lastSent) { ws.send(JSON.stringify(msg)); lastSent = msg.seq; }
+      if (msg.type === 'ball') {
+        if (replaying) ballBuffer.push(msg);
+        else if (msg.seq > lastBallSeq) { send(msg); lastBallSeq = msg.seq; }
+      } else {
+        send(msg);
+      }
     });
 
     ws.on('close', () => unsub());
 
     try {
-      // Replay missed balls in order.
       const missed = await Ball.find({ matchId, seq: { $gt: since } }).sort({ seq: 1 }).lean();
       for (const b of missed) {
         if (ws.readyState !== ws.OPEN) return;
-        ws.send(JSON.stringify({ type: 'ball', seq: b.seq, ball: b }));
-        lastSent = b.seq;
+        send({ type: 'ball', seq: b.seq, ball: b });
+        lastBallSeq = b.seq;
       }
-      // Drain any live messages that arrived during replay, deduped.
-      for (const msg of buffer) {
-        if (msg.seq > lastSent) {
-          ws.send(JSON.stringify(msg));
-          lastSent = msg.seq;
-        }
+      for (const msg of ballBuffer) {
+        if (msg.seq > lastBallSeq) { send(msg); lastBallSeq = msg.seq; }
       }
       replaying = false;
-      ws.send(JSON.stringify({ type: 'synced', seq: lastSent }));
+      send({ type: 'synced', seq: lastBallSeq });
     } catch (e) {
       console.error('[ws] replay error', e);
       ws.close(1011, 'replay_failed');
