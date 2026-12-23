@@ -1,5 +1,6 @@
 import { Match, Ball } from './models.js';
 import { publish } from './hub.js';
+import { scoreOver } from './scoring.js';
 
 const BATTERS = ['Rohit', 'Gill', 'Kohli', 'Iyer', 'Rahul', 'Hardik', 'Jadeja'];
 const BOWLERS = ['Starc', 'Cummins', 'Hazlewood', 'Zampa', 'Maxwell'];
@@ -55,11 +56,19 @@ async function tick(matchId) {
 
   // Advance counters.
   match.nextSeq = seq + 1;
+  let overEnded = null;
   if (d.legal && ballInOver >= 6) {
+    overEnded = { innings: match.currentInnings, over: match.currentOver };
     match.currentOver += 1;
     // Loop forever: on demo we never end innings, just keep going.
   }
   await match.save();
+
+  if (overEnded) {
+    scoreOver(matchId, overEnded.innings, overEnded.over)
+      .then(r => publish(matchId, { type: 'over_end', ...overEnded, ...r }))
+      .catch(e => console.error('[sim] score error', e));
+  }
 
   publish(matchId, { type: 'ball', seq, ball: ball.toObject() });
 }
