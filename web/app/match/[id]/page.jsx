@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { api } from '../../../lib/api';
 import { openMatchSocket } from '../../../lib/ws';
 import { scoreboardFrom, describeBall } from '../../../lib/scoreboard';
+import PredictionCard from '../../../components/PredictionCard';
+import Leaderboard from '../../../components/Leaderboard';
+import Chat from '../../../components/Chat';
 
 export default function MatchPage({ params }) {
   const { id } = params;
@@ -11,9 +14,10 @@ export default function MatchPage({ params }) {
   const [balls, setBalls] = useState([]);
   const [status, setStatus] = useState('connecting');
   const [err, setErr] = useState(null);
+  const [incomingChat, setIncomingChat] = useState(null);
+  const [lbKey, setLbKey] = useState(0);
   const lastSeqRef = useRef(0);
 
-  // Initial load.
   useEffect(() => {
     let dead = false;
     (async () => {
@@ -29,18 +33,24 @@ export default function MatchPage({ params }) {
     return () => { dead = true; };
   }, [id]);
 
-  // Live WS after initial load.
   useEffect(() => {
     if (!match) return;
     const close = openMatchSocket({
       matchId: id,
       getSince: () => lastSeqRef.current,
-      onBall: (b) => {
-        setBalls(prev => {
-          if (b.seq <= (prev.at(-1)?.seq ?? 0)) return prev;
-          lastSeqRef.current = b.seq;
-          return [...prev, b];
-        });
+      onMessage: (msg) => {
+        if (msg.type === 'ball') {
+          setBalls(prev => {
+            if (msg.ball.seq <= (prev.at(-1)?.seq ?? 0)) return prev;
+            lastSeqRef.current = msg.ball.seq;
+            return [...prev, msg.ball];
+          });
+          setMatch(m => m ? { ...m, currentInnings: msg.ball.innings, currentOver: msg.ball.over } : m);
+        } else if (msg.type === 'chat') {
+          setIncomingChat({ ...msg.message, _key: Date.now() + Math.random() });
+        } else if (msg.type === 'over_end') {
+          setLbKey(k => k + 1);
+        }
       },
       onStatus: setStatus,
     });
@@ -72,7 +82,10 @@ export default function MatchPage({ params }) {
             <p className="text-sm text-neutral-400 mt-1">RR {current.runRate} · innings {match.currentInnings}</p>
           </section>
 
-          <section className="flex-1">
+          <PredictionCard matchId={id} innings={match.currentInnings} nextOver={match.currentOver + 1} />
+          <Leaderboard matchId={id} refreshKey={lbKey} />
+
+          <section className="mb-4">
             <h2 className="text-sm uppercase tracking-wide text-neutral-400 mb-2">Ball by ball</h2>
             {recent.length === 0 && <p className="text-neutral-500 text-sm">Waiting for the first ball…</p>}
             <ul className="space-y-1">
@@ -85,6 +98,8 @@ export default function MatchPage({ params }) {
               ))}
             </ul>
           </section>
+
+          <Chat matchId={id} incoming={incomingChat} />
         </>
       )}
     </main>

@@ -1,7 +1,7 @@
 export const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? 'ws://localhost:4000';
 
 // Auto-reconnecting WS for a match. Hands back missed + live balls in order.
-export function openMatchSocket({ matchId, getSince, onBall, onStatus }) {
+export function openMatchSocket({ matchId, getSince, onMessage, onStatus }) {
   let ws = null;
   let closed = false;
   let backoff = 500;
@@ -16,8 +16,8 @@ export function openMatchSocket({ matchId, getSince, onBall, onStatus }) {
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
-        if (msg.type === 'ball') onBall(msg.ball);
-        else if (msg.type === 'synced') onStatus?.('synced');
+        if (msg.type === 'synced') onStatus?.('synced');
+        onMessage?.(msg);
       } catch {}
     };
     ws.onclose = () => {
