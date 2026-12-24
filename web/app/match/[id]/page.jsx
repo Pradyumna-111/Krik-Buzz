@@ -3,10 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api } from '../../../lib/api';
 import { openMatchSocket } from '../../../lib/ws';
-import { scoreboardFrom, describeBall } from '../../../lib/scoreboard';
+import { scoreboardFrom } from '../../../lib/scoreboard';
+import Scoreboard from '../../../components/Scoreboard';
 import PredictionCard from '../../../components/PredictionCard';
 import Leaderboard from '../../../components/Leaderboard';
 import Chat from '../../../components/Chat';
+import BallFeed from '../../../components/BallFeed';
+import AskMatch from '../../../components/AskMatch';
 
 export default function MatchPage({ params }) {
   const { id } = params;
@@ -46,6 +49,8 @@ export default function MatchPage({ params }) {
             return [...prev, msg.ball];
           });
           setMatch(m => m ? { ...m, currentInnings: msg.ball.innings, currentOver: msg.ball.over } : m);
+        } else if (msg.type === 'commentary') {
+          setBalls(prev => prev.map(b => b.seq === msg.seq ? { ...b, commentary: msg.commentary } : b));
         } else if (msg.type === 'chat') {
           setIncomingChat({ ...msg.message, _key: Date.now() + Math.random() });
         } else if (msg.type === 'over_end') {
@@ -58,68 +63,49 @@ export default function MatchPage({ params }) {
   }, [id, match]);
 
   const sb = scoreboardFrom(balls);
-  const current = sb[match?.currentInnings ?? 1];
-  const recent = balls.slice(-30).reverse();
+  const thisOver = match
+    ? balls.filter(b => b.innings === match.currentInnings && b.over === match.currentOver)
+    : [];
 
   return (
-    <main className="p-4 flex-1 flex flex-col">
-      <header className="flex items-center justify-between mb-4">
-        <Link href="/" className="text-sm underline text-neutral-400">← back</Link>
+    <main className="px-4 sm:px-6 py-5 flex flex-col gap-5">
+      <header className="flex items-center justify-between">
+        <Link href="/" className="text-sm text-neutral-400 hover:text-neutral-100 transition">← back</Link>
         <StatusPill status={status} />
       </header>
 
-      {err && <p className="text-red-400">{err}</p>}
-      {!match && !err && <p className="text-neutral-400">Loading…</p>}
+      {err && <p className="card p-4 text-red-400">{err}</p>}
+      {!match && !err && <p className="card p-4 text-neutral-400">Loading match…</p>}
 
       {match && (
         <>
-          <section className="rounded-xl bg-neutral-900 p-4 mb-4">
-            <p className="text-xs uppercase tracking-wide text-neutral-400">{match.teams.join(' vs ')}</p>
-            <p className="text-4xl font-bold mt-1">
-              {current.runs}/{current.wickets}
-              <span className="text-lg text-neutral-400 font-normal"> ({current.overs} ov)</span>
-            </p>
-            <p className="text-sm text-neutral-400 mt-1">RR {current.runRate} · innings {match.currentInnings}</p>
-          </section>
+          <Scoreboard match={match} scoreboard={sb} thisOver={thisOver} />
 
-          <PredictionCard matchId={id} innings={match.currentInnings} nextOver={match.currentOver + 1} />
-          <Leaderboard matchId={id} refreshKey={lbKey} />
-
-          <section className="mb-4">
-            <h2 className="text-sm uppercase tracking-wide text-neutral-400 mb-2">Ball by ball</h2>
-            {recent.length === 0 && <p className="text-neutral-500 text-sm">Waiting for the first ball…</p>}
-            <ul className="space-y-1">
-              {recent.map(b => (
-                <li key={b.seq} className="flex items-baseline gap-2 text-sm">
-                  <span className="text-neutral-500 w-10 tabular-nums">{b.over}.{b.ballInOver}</span>
-                  <span className={pillColor(b)}>{describeBall(b)}</span>
-                  <span className="text-neutral-400 truncate">{b.bowler} → {b.batter}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <Chat matchId={id} incoming={incomingChat} />
+          <div className="grid gap-5 lg:grid-cols-3">
+            <div className="lg:col-span-2 flex flex-col gap-5">
+              <PredictionCard matchId={id} innings={match.currentInnings} nextOver={match.currentOver + 1} />
+              <BallFeed balls={balls} />
+            </div>
+            <aside className="flex flex-col gap-5">
+              <AskMatch matchId={id} />
+              <Leaderboard matchId={id} refreshKey={lbKey} />
+              <Chat matchId={id} incoming={incomingChat} />
+            </aside>
+          </div>
         </>
       )}
     </main>
   );
 }
 
-function pillColor(b) {
-  if (b.wicket) return 'text-red-400 font-semibold';
-  if (b.runs === 6) return 'text-amber-400 font-semibold';
-  if (b.runs === 4) return 'text-emerald-400 font-semibold';
-  if (!b.legal) return 'text-sky-400';
-  return 'text-neutral-100';
-}
-
 function StatusPill({ status }) {
   const label = { connecting: 'connecting', open: 'live', synced: 'live', closed: 'reconnecting' }[status] ?? status;
-  const color = status === 'open' || status === 'synced' ? 'bg-emerald-500' : status === 'closed' ? 'bg-amber-500' : 'bg-neutral-500';
+  const dotColor = status === 'open' || status === 'synced' ? 'bg-emerald-400'
+    : status === 'closed' ? 'bg-amber-400' : 'bg-neutral-500';
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-neutral-300">
-      <span className={`inline-block h-2 w-2 rounded-full ${color}`} /> {label}
+    <span className="chip bg-white/5 ring-1 ring-white/10 text-neutral-200">
+      <span className={`inline-block h-2 w-2 rounded-full ${dotColor} ${status === 'open' || status === 'synced' ? 'live-dot' : ''}`} />
+      {label}
     </span>
   );
 }

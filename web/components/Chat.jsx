@@ -17,11 +17,7 @@ export default function Chat({ matchId, incoming }) {
     return () => { dead = true; };
   }, [matchId]);
 
-  useEffect(() => {
-    if (!incoming) return;
-    setMsgs(prev => [...prev, incoming]);
-  }, [incoming]);
-
+  useEffect(() => { if (incoming) setMsgs(prev => [...prev, incoming]); }, [incoming]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs.length]);
 
   async function send(e) {
@@ -34,37 +30,42 @@ export default function Chat({ matchId, incoming }) {
       await api(`/api/matches/${matchId}/chat`, { method: 'POST', token, body: { text: text.trim() } });
       setText('');
     } catch (e) {
-      setErr(e.message === 'rate_limited' ? 'Slow down (5 per 10s).' : e.message);
+      setErr(
+        e.message === 'rate_limited' ? 'Slow down — 5 messages per 10s.'
+        : e.message?.startsWith('blocked_') ? 'Message blocked by moderation.'
+        : e.message
+      );
     } finally { setBusy(false); }
   }
 
   return (
-    <section className="rounded-xl bg-neutral-900 p-4" aria-label="Fan chat">
-      <h2 className="text-sm uppercase tracking-wide text-neutral-400 mb-2">Fan chat</h2>
-      <div className="max-h-56 overflow-y-auto space-y-1 text-sm mb-2">
-        {msgs.length === 0 && <p className="text-neutral-500">Be the first to say something.</p>}
+    <section className="card p-5 flex flex-col" aria-label="Fan chat">
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="text-sm uppercase tracking-widest text-neutral-400">Fan chat</h2>
+        <span className="chip bg-white/5 text-neutral-300">{msgs.length}</span>
+      </div>
+      <div className="flex-1 max-h-72 overflow-y-auto space-y-2 pr-1">
+        {msgs.length === 0 && <p className="text-neutral-500 text-sm">Be the first to say something.</p>}
         {msgs.map(m => (
-          <p key={m.id ?? m._id}>
-            <span className="text-neutral-400">{m.name}: </span>
-            <span>{m.text}</span>
-          </p>
+          <div key={m.id ?? m._id ?? m._key} className="text-sm leading-snug">
+            <span className="font-semibold text-emerald-300">{m.name}</span>
+            <span className="text-neutral-200"> {m.text}</span>
+          </div>
         ))}
         <div ref={endRef} />
       </div>
-      <form onSubmit={send} className="flex gap-2">
+      <form onSubmit={send} className="mt-3 flex gap-2">
         <input
-          className="flex-1 rounded bg-neutral-800 px-3 py-2 text-sm"
+          className="flex-1 rounded-lg bg-white/5 ring-1 ring-white/10 px-3 py-2 text-sm placeholder:text-neutral-500 focus:outline-none focus:ring-emerald-500/50"
           value={text}
           onChange={e => setText(e.target.value)}
           maxLength={280}
-          placeholder="Say something…"
+          placeholder="Say something nice…"
           aria-label="Chat message"
         />
-        <button disabled={busy} className="rounded bg-white text-black px-3 text-sm font-semibold disabled:opacity-50">
-          send
-        </button>
+        <button disabled={busy} className="btn-primary disabled:opacity-50">send</button>
       </form>
-      {err && <p role="alert" className="text-red-400 text-xs mt-1">{err}</p>}
+      {err && <p role="alert" className="text-red-400 text-xs mt-2">{err}</p>}
     </section>
   );
 }
