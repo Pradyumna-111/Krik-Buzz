@@ -1,6 +1,7 @@
 import { Match, Ball } from './models.js';
 import { publish } from './hub.js';
 import { scoreOver } from './scoring.js';
+import { commentOnBall } from './ai/commentary.js';
 
 const BATTERS = ['Rohit', 'Gill', 'Kohli', 'Iyer', 'Rahul', 'Hardik', 'Jadeja'];
 const BOWLERS = ['Starc', 'Cummins', 'Hazlewood', 'Zampa', 'Maxwell'];
@@ -71,6 +72,9 @@ async function tick(matchId) {
   }
 
   publish(matchId, { type: 'ball', seq, ball: ball.toObject() });
+
+  // Commentary runs AFTER publish → never blocks the live feed (M6a).
+  commentOnBall(ball.toObject()).catch(e => console.error('[sim] commentary error', e));
 }
 
 export function startSimulator(matchId = 'demo') {
