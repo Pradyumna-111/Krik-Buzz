@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from '../auth.js';
 import { startSimulator, stopSimulator, isRunning } from '../simulator.js';
 import { router as predictionsRouter, leaderboard } from './predictions.js';
 import { router as chatRouter } from './chat.js';
+import { router as askRouter } from './ask.js';
 
 export const router = Router();
 
@@ -47,3 +48,4 @@ router.post('/:id/simulate', requireAuth, requireRole('admin'), async (req, res,
 
 router.use('/:id/predictions', predictionsRouter);
 router.use('/:id/chat', chatRouter);
+router.use('/:id/ask', askRouter);
