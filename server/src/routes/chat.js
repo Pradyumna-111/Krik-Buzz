@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { ChatMessage, Match } from '../models.js';
 import { requireAuth } from '../auth.js';
 import { publish } from '../hub.js';
+import { moderate } from '../ai/moderation.js';
 
 export const router = Router({ mergeParams: true });
 
@@ -33,7 +34,14 @@ router.post('/', requireAuth, async (req, res, next) => {
     const key = `${id}:${req.user._id}`;
     if (!allow(key)) return next({ status: 429, message: 'rate_limited' });
 
-    // Day 4 will plug AI moderation here (block → 422).
+    const verdict = await moderate(text);
+    if (verdict.blocked) {
+      await ChatMessage.create({
+        matchId: id, userId: req.user._id, name: req.user.name, text, blocked: true,
+      });
+      return next({ status: 422, message: `blocked_${verdict.reason}` });
+    }
+
     const msg = await ChatMessage.create({
       matchId: id, userId: req.user._id, name: req.user.name, text,
     });
